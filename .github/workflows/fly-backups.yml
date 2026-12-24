@@ -35,18 +35,18 @@ jobs:
         run: |
           flyctl machine start --app "${{ secrets.FLY_APP_NAME }}" "$MACHINE_ID"
       - name: Back up the database
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          MACHINE_ID: ${{ steps.machine.outputs.id }}
+        run: |
+          flyctl ssh console --app "${{ secrets.FLY_APP_NAME }}" --machine "$MACHINE_ID" --quiet --command "/vaultwarden backup"
+      - name: Find the backup file
         id: backup
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           MACHINE_ID: ${{ steps.machine.outputs.id }}
         run: |
-          output=$(flyctl ssh console --app "${{ secrets.FLY_APP_NAME }}" --machine "$MACHINE_ID" --quiet --command "/vaultwarden backup")
-          echo "$output"
-          path=$(echo "$output" | sed -n "s/^Backup to '\(.*\)' was successful\$/\1/p")
-          if [ -z "$path" ]; then
-            echo "::error::Could not find the backup file path in 'vaultwarden backup' output"
-            exit 1
-          fi
+          path=$(flyctl ssh console --app "${{ secrets.FLY_APP_NAME }}" --machine "$MACHINE_ID" --quiet --command "ls -1 /data/db_*.sqlite3")
           echo "path=$path" >> "$GITHUB_OUTPUT"
       - name: Get the database backup
         env:
@@ -66,7 +66,6 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           flyctl ssh sftp get --app "${{ secrets.FLY_APP_NAME }}" /data ./data --recursive
-          rm -f ./data/db.sqlite3 ./data/db.sqlite3-wal ./data/db.sqlite3-shm
       - name: Install rclone
         run: |
           sudo apt-get update && sudo apt-get install -y rclone
