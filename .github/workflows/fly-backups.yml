@@ -39,28 +39,12 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           MACHINE_ID: ${{ steps.machine.outputs.id }}
         run: |
-          flyctl ssh console --app "${{ secrets.FLY_APP_NAME }}" --machine "$MACHINE_ID" --quiet --command "/vaultwarden backup"
-      - name: Find the backup file
-        id: backup
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-          MACHINE_ID: ${{ steps.machine.outputs.id }}
-        run: |
-          path=$(flyctl ssh console --app "${{ secrets.FLY_APP_NAME }}" --machine "$MACHINE_ID" --quiet --command "ls -1 /data/db_*.sqlite3")
-          echo "path=$path" >> "$GITHUB_OUTPUT"
+          flyctl ssh console --app "${{ secrets.FLY_APP_NAME }}" --machine "$MACHINE_ID" --quiet --command "/vaultwarden backup && mv /data/db_*.sqlite3 /tmp/vaultwarden-backup.sqlite3"
       - name: Get the database backup
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-          BACKUP_PATH: ${{ steps.backup.outputs.path }}
         run: |
-          flyctl ssh sftp get --app "${{ secrets.FLY_APP_NAME }}" "$BACKUP_PATH" ./vaultwarden-backup.sqlite3
-      - name: Remove the snapshot from the volume
-        env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-          MACHINE_ID: ${{ steps.machine.outputs.id }}
-          BACKUP_PATH: ${{ steps.backup.outputs.path }}
-        run: |
-          flyctl ssh console --app "${{ secrets.FLY_APP_NAME }}" --machine "$MACHINE_ID" --quiet --command "rm $BACKUP_PATH"
+          flyctl ssh sftp get --app "${{ secrets.FLY_APP_NAME }}" /tmp/vaultwarden-backup.sqlite3 ./vaultwarden-backup.sqlite3
       - name: Get attachments, sends, icons and keys
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
