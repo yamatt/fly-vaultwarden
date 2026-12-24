@@ -1,15 +1,7 @@
-# Litestream native process supervision:
 exec: "/start.sh"
 
-# Replicate the Vaultwarden SQLite database to Backblaze B2 (S3-compatible).
-# Attachments, sends, icons and keys under /data are already covered by the
-# existing GitHub Actions backup; this only needs to cover db.sqlite3, which
-# that workflow backs up as an inconsistent file copy rather than a proper
-# point-in-time replica.
-#
-# Credentials, bucket and endpoint all come from Fly secrets, never from this
-# file: litestream expands ${VAR} from the process environment before parsing
-# this config. Set all four with `fly secrets set`.
+shutdown-sync-timeout: 5s
+
 dbs:
   - path: /data/db.sqlite3
     replicas:
@@ -19,3 +11,4 @@ dbs:
         endpoint: ${B2_ENDPOINT}
         access-key-id: ${LITESTREAM_B2_ACCESS_KEY_ID}
         secret-access-key: ${LITESTREAM_B2_SECRET_ACCESS_KEY}
+        auto-recover: true
