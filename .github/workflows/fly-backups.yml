@@ -34,7 +34,18 @@ jobs:
           MACHINE_ID: ${{ steps.machine.outputs.id }}
         run: |
           flyctl machine start --app "${{ secrets.FLY_APP_NAME }}" "$MACHINE_ID"
-      - name: Get backup data
+      - name: Back up the database
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          MACHINE_ID: ${{ steps.machine.outputs.id }}
+        run: |
+          flyctl ssh console --app "${{ secrets.FLY_APP_NAME }}" --machine "$MACHINE_ID" --quiet --command "/vaultwarden backup && mv /data/db_*.sqlite3 /tmp/vaultwarden-backup.sqlite3"
+      - name: Get the database backup
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          flyctl ssh sftp get --app "${{ secrets.FLY_APP_NAME }}" /tmp/vaultwarden-backup.sqlite3 ./vaultwarden-backup.sqlite3
+      - name: Get attachments, sends, icons and keys
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
@@ -47,4 +58,5 @@ jobs:
           RCLONE_B2_ACCOUNT: "${{ secrets.B2_ACCOUNT_ID }}"
           RCLONE_B2_KEY: "${{ secrets.B2_ACCOUNT_KEY }}"
         run: |
+          rclone copyto ./vaultwarden-backup.sqlite3 ":b2:${{ secrets.B2_BUCKET_NAME }}/vaultwarden/copy/export/vaultwarden-backup.sqlite3" --progress
           rclone copy ./data ":b2:${{ secrets.B2_BUCKET_NAME }}/vaultwarden/copy/"

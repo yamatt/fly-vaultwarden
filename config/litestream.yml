@@ -1,0 +1,14 @@
+exec: "/start.sh"
+
+shutdown-sync-timeout: 5s
+
+dbs:
+  - path: /data/db.sqlite3
+    replicas:
+      - type: s3
+        bucket: ${B2_BUCKET_NAME}
+        path: vaultwarden/copy/db
+        endpoint: ${B2_ENDPOINT}
+        access-key-id: ${LITESTREAM_B2_ACCESS_KEY_ID}
+        secret-access-key: ${LITESTREAM_B2_SECRET_ACCESS_KEY}
+        auto-recover: true
