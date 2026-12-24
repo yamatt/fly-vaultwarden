@@ -9,6 +9,7 @@ on:
       - "Dockerfile"
       - "fly.toml"
       - ".github/workflows/fly-deploy.yml"
+      - "config/**"
   workflow_dispatch:
 
 permissions:
