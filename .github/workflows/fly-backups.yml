@@ -34,11 +34,47 @@ jobs:
           MACHINE_ID: ${{ steps.machine.outputs.id }}
         run: |
           flyctl machine start --app "${{ secrets.FLY_APP_NAME }}" "$MACHINE_ID"
-      - name: Get backup data
+      - name: Back up the database
+        id: backup
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          MACHINE_ID: ${{ steps.machine.outputs.id }}
+        run: |
+          # A raw sftp copy of db.sqlite3 isn't a safe backup on its own: it's in
+          # WAL mode, so recent commits live in a separate db.sqlite3-wal file a
+          # plain copy would miss, on top of the usual risk of copying a file
+          # mid-write. `vaultwarden backup` runs SQLite's own VACUUM INTO - a
+          # consistent point-in-time snapshot - and prints the timestamped path
+          # (under /data) that it wrote it to.
+          output=$(flyctl ssh console --app "${{ secrets.FLY_APP_NAME }}" --machine "$MACHINE_ID" --quiet --command "/vaultwarden backup")
+          echo "$output"
+          path=$(echo "$output" | sed -n "s/^Backup to '\(.*\)' was successful\$/\1/p")
+          if [ -z "$path" ]; then
+            echo "::error::Could not find the backup file path in 'vaultwarden backup' output"
+            exit 1
+          fi
+          echo "path=$path" >> "$GITHUB_OUTPUT"
+      - name: Get the database backup
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          BACKUP_PATH: ${{ steps.backup.outputs.path }}
+        run: |
+          flyctl ssh sftp get --app "${{ secrets.FLY_APP_NAME }}" "$BACKUP_PATH" ./vaultwarden-backup.sqlite3
+      - name: Remove the snapshot from the volume
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          MACHINE_ID: ${{ steps.machine.outputs.id }}
+          BACKUP_PATH: ${{ steps.backup.outputs.path }}
+        run: |
+          flyctl ssh console --app "${{ secrets.FLY_APP_NAME }}" --machine "$MACHINE_ID" --quiet --command "rm $BACKUP_PATH"
+      - name: Get attachments, sends, icons and keys
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           flyctl ssh sftp get --app "${{ secrets.FLY_APP_NAME }}" /data ./data --recursive
+          # The database is backed up properly above; drop this raw,
+          # possibly-inconsistent copy rather than also uploading it.
+          rm -f ./data/db.sqlite3 ./data/db.sqlite3-wal ./data/db.sqlite3-shm
       - name: Install rclone
         run: |
           sudo apt-get update && sudo apt-get install -y rclone
@@ -47,4 +83,8 @@ jobs:
           RCLONE_B2_ACCOUNT: "${{ secrets.B2_ACCOUNT_ID }}"
           RCLONE_B2_KEY: "${{ secrets.B2_ACCOUNT_KEY }}"
         run: |
+          # Distinct paths from litestream's own replica (vaultwarden/copy/db) and
+          # from each other, and copyto/copy rather than sync, so neither upload
+          # ever deletes what the other (or litestream) wrote.
+          rclone copyto ./vaultwarden-backup.sqlite3 ":b2:${{ secrets.B2_BUCKET_NAME }}/vaultwarden/copy/export/vaultwarden-backup.sqlite3" --progress
           rclone copy ./data ":b2:${{ secrets.B2_BUCKET_NAME }}/vaultwarden/copy/"
