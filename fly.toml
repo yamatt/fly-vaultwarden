@@ -34,3 +34,7 @@ memory = '512mb'
 cpu_kind = 'shared'
 cpus = 1
 memory_mb = 512
+
+[[files]]
+guest_path = "/etc/litestream.yml"
+local_path = "./config/litestream.yml"
